@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LAKASA — Κρατήσεις</title>
+  <style>
+    :root {
+      --turquoise: #40e0d0;
+      --brown: #4a3c2a;
+      --beige: #f5f1e8;
+      --white: #fff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, Arial, sans-serif;
+      background: var(--beige);
+      color: var(--brown);
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      background: var(--turquoise);
+      color: var(--white);
+      padding: 16px;
+      font-size: 24px;
+      font-weight: bold;
+      text-align: center;
+    }
+    .wrap {
+      max-width: 800px;
+      margin: 20px auto;
+      padding: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      text-align: center;
+      font-size: 22px;
+    }
+    p.subtitle {
+      text-align: center;
+      margin-bottom: 18px;
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .slot {
+      background: var(--white);
+      border: 2px solid var(--brown);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      font-weight: 600;
+      position: relative;
+    }
+    .slot small {
+      display: block;
+      font-size: 0.8em;
+      margin-top: 4px;
+      color: #555;
+    }
+    .slot:hover {
+      background: var(--turquoise);
+      color: var(--white);
+      border-color: transparent;
+    }
+    .slot.booked {
+      background: #d3cdc2;
+      border-color: #aaa;
+      color: #888;
+      cursor: not-allowed;
+    }
+    .note {
+      margin: 15px 0;
+      font-size: 13px;
+      text-align: center;
+    }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 99;
+    }
+    .card {
+      background: var(--white);
+      border-radius: 10px;
+      padding: 18px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+    .card label {
+      display: block;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    .card input {
+      width: 100%;
+      padding: 10px;
+      margin-top: 4px;
+      border-radius: 5px;
+      border: 1px solid #bbb;
+      font-size: 14px;
+    }
+    .btn {
+      width: 100%;
+      padding: 11px;
+      margin-top: 12px;
+      border: none;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.submit {
+      background: var(--turquoise);
+      color: var(--white);
+    }
+    .btn.cancel {
+      background: #eee;
+      color: #333;
+    }
+    .success {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 14px;
+      color: #1f7a48;
+    }
+  </style>
+</head>
+<body>
+  <header>LAKASA</header>
+  <section class="wrap" aria-label="Κρατήσεις">
+    <h1>Κλείσε Ραντεβού</h1>
+    <p class="subtitle">Δευ-Σαβ • 12:00 – 20:00 • Εσορτ. 30 λεπτά</p>
+    <div id="grid" class="grid"></div>
+    <p class="note">Η κράτηση γίνεται χειροκίνητα. Θα λάβετε SMS μόλις επιβεβαιωθεί.</p>
+  </section>
+
+  <div id="overlay" class="overlay" aria-hidden="true">
+    <div class="card">
+      <h2 id="formTitle">Κλείσε — </h2>
+      <form id="bookForm">
+        <input type="hidden" name="date" id="dateInput">
+        <input type="hidden" name="time" id="timeInput">
+        <label for="name">Το όνομά σας</label>
+        <input type="text" name="name" id="name" required>
+        <label for="phone">Τηλέφωνο</label>
+        <input type="tel" name="phone" id="phone" required placeholder="+30 6xx…">
+        <button type="submit" class="btn submit">Ζήτησε Ραντεβού</button>
+        <button type="button" class="btn cancel" onclick="closeForm()">Ακύρωσε</button>
+      </form>
+      <div id="result" class="success" style="display:none;">Το αίτημά σου στάλθηκε! Θα λαμβάνεις SMS.</div>
+    </div>
+  </div>
+
+  <script>
+    const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQazHxje_4OuqEtriIA8JwTzPJWy2SbKhu86wAmEBOn3XsNPxTbejZBKXNVLPLfAlfAU6rW_2_KF60n/pub?output=csv";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwvG85sgz2Y__QcGqtMd7qNo0RrjElmBB23HyIU-3KnNM5D0KYlklnI9O5RFaZMpXCV/exec";
+
+    const WORKING_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+    const START_HOUR = 12;
+    const END_HOUR = 20;
+
+    function pad(n) { return String(n).padStart(2,"0"); }
+
+    fetch(CSV_URL)
+      .then(res => res.text())
+      .then(text => {
+        const rows = text.trim().split("\\n").slice(1);
+        const bookings = rows.map(r => {
+          const [date, time] = r.split(",");
+          return { date: date.trim(), time: time.trim() };
+        });
+        renderSlots(bookings);
+      });
+
+    function renderSlots(booked) {
+      const grid = document.getElementById("grid");
+      const today = new Date();
+      for (let d = 0; d < 7; d++) {
+        const day = new Date(); day.setDate(today.getDate() + d);
+        const dayName = day.toLocaleDateString("en-US", { weekday: "long" });
+        if (!WORKING_DAYS.includes(dayName)) continue;
+
+        const dateStr = day.toISOString().split("T")[0];
+        for (let h = START_HOUR; h < END_HOUR; h++) {
+          ["00", "30"].forEach(min => {
+            const timeStr = pad(h) + ":" + min;
+            const slotTaken = booked.some(b => b.date === dateStr && b.time === timeStr);
+
+            const slotEl = document.createElement("div");
+            slotEl.className = "slot " + (slotTaken ? "booked" : "");
+            if (!slotTaken) slotEl.onclick = () => openForm(dateStr, timeStr);
+
+            slotEl.innerHTML = timeStr + "<small>" + (d === 0 ? "Σήμερα" : dayName) + "</small>";
+            grid.appendChild(slotEl);
+          });
+        }
+      }
+    }
+
+    function openForm(date, time) {
+      document.getElementById("dateInput").value = date;
+      document.getElementById("timeInput").value = time;
+      document.getElementById("formTitle").textContent = `Κλείσε — ${date} ${time}`;
+      document.getElementById("result").style.display = "none";
+      document.getElementById("overlay").style.display = "flex";
+    }
+
+    function closeForm() {
+      document.getElementById("overlay").style.display = "none";
+      document.getElementById("bookForm").reset();
+    }
+
+    document.getElementById("bookForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = {
+        date: document.getElementById("dateInput").value,
+        time: document.getElementById("timeInput").value,
+        name: document.getElementById("name").value,
+        phone: document.getElementById("phone").value
+      };
+
+      const btn = e.target.querySelector("button.submit");
+      btn.disabled = true;
+      btn.textContent = "Αποστολή...";
+
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        if (res.ok) {
+          document.getElementById("result").style.display = "block";
+          setTimeout(() => closeForm(), 1500);
+        } else {
+          throw new Error("Error");
+        }
+      } catch {
+        alert("Σφάλμα. Προσπάθησε ξανά.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Ζήτησε Ραντεβού";
+      }
+    });
+  </script>
+</body>
+</html>
